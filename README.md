@@ -2,6 +2,13 @@
 
 使用外部播放器播放网页中的视频
 
+## ✨ 版本
+
+- 标准版：只负责把网页视频送到外部播放器，适合只想外接播放的场景
+- 弹幕版：在外接播放的基础上额外解析并传递弹幕，适合需要在播放器里看弹幕的场景
+
+两个版本的安装方式相似，但实际效果不同，请按需求选择其一。
+
 ## 🧱 安装
 
 ### 1. 安装油猴插件
@@ -10,11 +17,24 @@
 
 ### 2. 安装油猴脚本
 
-- [External Player](https://greasyfork.org/zh-CN/scripts/518677-external-player)
+选择一个版本安装即可，不需要两个都装。
+
+- 标准版：[External Player](external-player.user.js)
+- 弹幕版：[External Player (Danmaku)](external-player-danmaku.user.js)
+
+标准版更轻量，只做外接播放；弹幕版会在播放时额外拉取 B 站弹幕并注入播放器。
 
 ### 3. 安装 URL Scheme Handler
 
 - [URL Scheme Handler](https://github.com/LuckyPuppy514/url-scheme-handler)
+
+### 4. 安装弹幕版 Lua 脚本
+
+如果你安装的是弹幕版，并且使用的是 MPV，还需要安装弹幕渲染脚本：
+
+- [bilibili_danmaku.lua](bilibili_danmaku.lua)
+
+把它放到 MPV 的 scripts 目录下即可。标准版不需要这一步。
 
 ## 👀 支持的网站
 
