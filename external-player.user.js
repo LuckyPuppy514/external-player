@@ -780,10 +780,10 @@ const PARSER = {
             }
             let hiRes = dash.flac;
             let dolby = dash.dolby;
-            if (hiRes && hiRes.audio) {
-                audio = hiRes.audio.baseUrl;
-            } else if (dolby && dolby.audio) {
+            if (dolby && dolby.audio) {
                 audio = dolby.audio[0].base_url;
+            } else if (hiRes && hiRes.audio) {
+                audio = hiRes.audio.baseUrl;
             } else if (dash.audio) {
                 audio = dash.audio[0].baseUrl;
             }
