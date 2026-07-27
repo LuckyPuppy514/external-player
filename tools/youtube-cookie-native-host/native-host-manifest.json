@@ -1,0 +1,9 @@
+{
+  "name": "mpv_weblab_youtube_cookie_sync",
+  "description": "Writes a YouTube-only cookie file for MPV WebLab.",
+  "path": "D:\\Apps\\MPV-WebLab\\youtube-cookie-native-host\\mpv-weblab-youtube-cookie-host.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://mkfocliccanidollbpnmaedkbmadjdai/"
+  ]
+}

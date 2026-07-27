@@ -1,0 +1,16 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -1804,6 +1804,13 @@ function osc_init()
+     -- tc_left (current pos)
+     ne = new_element('tc_left', 'button')
+     ne.content = function ()
++	local live_time_offset = mp.get_property_number(
++	    'user-data/bilibili-live-quality/time-offset', 0
++	)
++	if live_time_offset > 0 then
++	    local playback_time = mp.get_property_number('playback-time', 0)
++	    return mp.format_time(live_time_offset + playback_time)
++	end
+ 	if (state.fulltime) then
+ 		return (mp.get_property_osd('playback-time/full'))
+ 	else

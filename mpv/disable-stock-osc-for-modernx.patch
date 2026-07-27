@@ -1,0 +1,9 @@
+--- a/portable_config/mpv.conf
++++ b/portable_config/mpv.conf
+@@ -87,5 +87,6 @@
+ correct-downscaling = yes
+ #osc/osd/美化
++osc = no
+ osc-position = bottom
+ osc-alignment = center
+ osc-size = 100

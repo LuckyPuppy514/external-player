@@ -1,0 +1,97 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -1663,7 +1663,14 @@ function osc_init()
+     --seekbar
+     ne = new_element('seekbar', 'slider')
+ 
+-    ne.enabled = not (mp.get_property('percent-pos') == nil)
++    local bilibili_live = mp.get_property_number(
++        'user-data/bilibili-live-quality/active', 0
++    ) > 0
++    local bilibili_timeshift = mp.get_property_number(
++        'user-data/bilibili-live-quality/timeshift-active', 0
++    ) > 0
++    local live_edge_only = bilibili_live and not bilibili_timeshift
++    ne.enabled = bilibili_live or not (mp.get_property('percent-pos') == nil)
+     state.slider_element = ne.enabled and ne or nil  -- used for forced_title
+     ne.slider.markerF = function ()
+         local duration = mp.get_property_number('duration', nil)
+@@ -1678,9 +1681,12 @@ function osc_init()
+             return {}
+         end
+     end
+-    ne.slider.posF =
+-        function () return mp.get_property_number('percent-pos', nil) end
++    ne.slider.posF = function ()
++        if live_edge_only then return 100 end
++        return mp.get_property_number('percent-pos', nil)
++    end
+     ne.slider.tooltipF = function (pos)
++        if live_edge_only then return 'LIVE' end
+         local duration = mp.get_property_number('duration', nil)
+         if not ((duration == nil) or (pos == nil)) then
+             possec = duration * (pos / 100)
+@@ -1690,6 +1696,7 @@ function osc_init()
+         end
+     end
+     ne.slider.seekRangesF = function()
++        if live_edge_only then return nil end
+         if not user_opts.seekrange then
+             return nil
+         end
+@@ -1716,6 +1723,7 @@ function osc_init()
+     end
+     ne.eventresponder['mouse_move'] = --keyframe seeking when mouse is dragged
+         function (element)
++			if live_edge_only then return end
+ 			if not element.state.mbtnleft then return end -- allow drag for mbtnleft only!
+             -- mouse move events may pile up during seeking and may still get
+             -- sent when the user is done seeking, so we need to throw away
+@@ -1734,6 +1742,7 @@ function osc_init()
+         end
+     ne.eventresponder['mbtn_left_down'] = --exact seeks on single clicks
+         function (element)
++			if live_edge_only then return end
+ 			mp.commandv('seek', get_slider_value(element), 'absolute-percent', 'exact')
+ 			element.state.mbtnleft = true
+ 		end
+@@ -1741,6 +1750,7 @@ function osc_init()
+ 		function (element) element.state.mbtnleft = false end
+     ne.eventresponder['mbtn_right_down'] = --seeks to chapter start
+         function (element)
++			if live_edge_only then return end
+ 			local duration = mp.get_property_number('duration', nil)
+ 			if not (duration == nil) then
+ 				local chapters = mp.get_property_native('chapter-list', {})
+@@ -1824,6 +1838,10 @@ function osc_init()
+     -- tc_right (total/remaining time)
+     ne = new_element('tc_right', 'button')
+     ne.content = function ()
++        if mp.get_property_number('user-data/bilibili-live-quality/active', 0) > 0
++            and mp.get_property_number('user-data/bilibili-live-quality/timeshift-active', 0) <= 0 then
++            return 'LIVE'
++        end
+         if (mp.get_property_number('duration', 0) <= 0) then return '--:--:--' end
+         if (state.rightTC_trem) then
+ 		if (state.fulltime) then
+@@ -2435,6 +2453,20 @@ end)
+ mp.observe_property('playback-time', 'number', function(name, val)
+     request_tick()
+ end)
++local percent_pos_available = nil
++mp.observe_property('percent-pos', 'number', function(_, val)
++    local available = val ~= nil
++    if available ~= percent_pos_available then
++        percent_pos_available = available
++        request_init()
++    end
++end)
++mp.observe_property('user-data/bilibili-live-quality/active', 'number', function()
++    request_init()
++end)
++mp.observe_property('user-data/bilibili-live-quality/timeshift-active', 'number', function()
++    request_init()
++end)
+ mp.observe_property('osd-dimensions', 'native', function(name, val)
+     -- (we could use the value instead of re-querying it all the time, but then
+     --  we might have to worry about property update ordering)

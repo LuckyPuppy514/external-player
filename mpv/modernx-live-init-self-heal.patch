@@ -1,0 +1,49 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -1666,8 +1666,14 @@ function osc_init()
+-    local bilibili_live = mp.get_property_number(
++    local current_path = mp.get_property('path', '')
++    local local_timeshift_path = current_path:match(
++        '^http://127%.0%.0%.1:%d+/live%.m3u8'
++    ) ~= nil
++    local bilibili_live = mp.get_property_number(
+         'user-data/bilibili-live-quality/active', 0
+-    ) > 0
++    ) > 0 or local_timeshift_path
+     local bilibili_timeshift = mp.get_property_number(
+         'user-data/bilibili-live-quality/timeshift-active', 0
+-    ) > 0
++    ) > 0 or local_timeshift_path
+     local live_edge_only = bilibili_live and not bilibili_timeshift
+-    ne.enabled = bilibili_live or not (mp.get_property('percent-pos') == nil)
++    ne.enabled = bilibili_live
++        or mp.get_property_number('duration', 0) > 0
++        or not (mp.get_property('percent-pos') == nil)
+@@ -2476,9 +2482,25 @@ mp.observe_property('playback-time', 'number', function(name, val)
+ local percent_pos_available = nil
+ mp.observe_property('percent-pos', 'number', function(_, val)
+     local available = val ~= nil
+     if available ~= percent_pos_available then
+         percent_pos_available = available
+         request_init()
+     end
+ end)
++local duration_available = nil
++mp.observe_property('duration', 'number', function(_, val)
++    local available = val ~= nil and val > 0
++    if available ~= duration_available then
++        duration_available = available
++        request_init()
++    end
++end)
++local observed_path = nil
++mp.observe_property('path', 'string', function(_, val)
++    val = val or ''
++    if val ~= observed_path then
++        observed_path = val
++        request_init()
++    end
++end)
+ mp.observe_property('user-data/bilibili-live-quality/active', 'number', function()
+     request_init()
+ end)

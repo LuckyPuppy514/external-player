@@ -551,9 +551,9 @@
                     </div>
                     <label data-translate="preferredCodec">首选编码</label>
                     <div class="radio-button-group" name="preferredCodec">
-                        <div class="radio-button active" value="12">HEVC</div>
+                        <div class="radio-button" value="12">HEVC</div>
                         <div class="radio-button" value="13">AV1</div>
-                        <div class="radio-button" value="7">AVC</div>
+                        <div class="radio-button active" value="7">AVC</div>
                     </div>
                 </div>
                 <div class="input-group parser" id="bilibiliLive">
@@ -563,16 +563,18 @@
                     <textarea name="regex" style="display: none;"></textarea>
                     <label data-translate="preferredQuality">首选画质</label>
                     <div class="radio-button-group" name="preferredQuality">
-                        <div class="radio-button active" value="4" data-translate="original">原画</div>
-                        <div class="radio-button active" value="3" data-translate="hd">高清</div>
-                        <div class="radio-button active" value="2" data-translate="smooth">流畅</div>
+                        <div class="radio-button active" value="10000" data-translate="original">原画</div>
+                        <div class="radio-button" value="400" data-translate="blueRay">蓝光</div>
+                        <div class="radio-button" value="250" data-translate="ultraHigh">超清</div>
+                        <div class="radio-button" value="150" data-translate="hd">高清</div>
+                        <div class="radio-button" value="80" data-translate="smooth">流畅</div>
                     </div>
                     <label data-translate="preferredLine">首选线路</label>
                     <div class="radio-button-group" name="preferredLine">
                         <div class="radio-button active" value="0" data-translate="mainLine">主线</div>
-                        <div class="radio-button active" value="1" data-translate="backupLine1">备线1</div>
-                        <div class="radio-button active" value="2" data-translate="backupLine2">备线2</div>
-                        <div class="radio-button active" value="3" data-translate="backupLine3">备线3</div>
+                        <div class="radio-button" value="1" data-translate="backupLine1">备线1</div>
+                        <div class="radio-button" value="2" data-translate="backupLine2">备线2</div>
+                        <div class="radio-button" value="3" data-translate="backupLine3">备线3</div>
                     </div>
                 </div>
             </div>
@@ -626,6 +628,8 @@
             preferredCodec: 'Preferred Codec',
             preferredLine: 'Preferred Line',
             original: 'Original',
+            blueRay: 'Blu-ray',
+            ultraHigh: 'Ultra HD',
             hd: 'HD',
             smooth: 'Smooth',
             mainLine: 'Main',
@@ -663,6 +667,8 @@
             preferredCodec: '首选编码',
             preferredLine: '首选线路',
             original: '原画',
+            blueRay: '蓝光',
+            ultraHigh: '超清',
             hd: '高清',
             smooth: '流畅',
             mainLine: '主线',

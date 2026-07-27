@@ -1,0 +1,59 @@
+--- ../modernz/upstream/modernz.lua	2026-07-18 15:30:28.465878900 +0800
++++ modernz-weblab.lua	2026-07-27 00:42:59.940727500 +0800
+@@ -118,6 +118,7 @@
+     loop_button = true,                    -- show file loop button
+     shuffle_button = false,                -- show shuffle button
+     speed_button = true,                   -- show speed control button
++    quality_button = true,                 -- show WebLab quality menu button
+ 
+     buttons_always_active = "none",        -- force buttons to always be active. can add: playlist_prev, playlist_next
+ 
+@@ -415,6 +416,7 @@
+         shuffle = "Shuffle playlist on",
+         unshuffle = "Shuffle playlist off",
+         speed_control = "Playback speed",
++        quality_menu = "Video quality",
+         screenshot = "Screenshot",
+         stats_info = "Statistics",
+         cache = "Cache",
+@@ -2405,6 +2407,7 @@
+     right_side_button("file_loop", 950, user_opts.loop_button)
+     right_side_button("shuffle", 1050, user_opts.shuffle_button)
+     right_side_button("speed", 1150, user_opts.speed_button, osc_styles.speed, 42)
++    right_side_button("quality", 1250, user_opts.quality_button, osc_styles.speed, 42)
+     right_side_button("download", 1150, state.is_url and user_opts.download_button)
+ 
+     if user_opts.cache_info then
+@@ -2625,6 +2628,7 @@
+     right_side_button("playlist", 300, user_opts.playlist_button)
+     right_side_button("download", 800, state.is_url and user_opts.download_button)
+     right_side_button("speed", 800, user_opts.speed_button, osc_styles.speed, 42)
++    right_side_button("quality", 900, user_opts.quality_button, osc_styles.speed, 42)
+ 
+     -- time codes
+     local time_codes_width = get_time_codes_width()
+@@ -2800,6 +2804,7 @@
+     right_side_button("playlist", 600, user_opts.playlist_button)
+     right_side_button("download", 700, state.is_url and user_opts.download_button)
+     right_side_button("speed", 700, user_opts.speed_button, osc_styles.speed, 42)
++    right_side_button("quality", 800, user_opts.quality_button, osc_styles.speed, 42)
+ 
+     -- time codes
+     local time_codes_width = get_time_codes_width()
+@@ -3433,6 +3438,16 @@
+     ne.tooltipF = locale.speed_control
+     bind_buttons("speed")
+
++    --quality (WebLab)
++    ne = new_element("quality", "button")
++    ne.content = function()
++        return mp.get_property("user-data/weblab-quality/label") or "画质"
++    end
++    ne.tooltipF = locale.quality_menu
++    ne.eventresponder["mbtn_left_up"] = function()
++        mp.commandv("script-message", "weblab-quality-menu")
++    end
++
+     --download
+     ne = new_element("download", "button")
+     ne.content = function () return state.downloading and icons.downloading or icons.download end

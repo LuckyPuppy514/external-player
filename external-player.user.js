@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name                    External Player
-// @name:zh-CN              外部播放器
+// @name                    External Player · Bilibili Live Enhanced
+// @name:zh-CN              外部播放器 · B站直播增强版
 // @namespace               https://github.com/LuckyPuppy514/external-player
 // @copyright               2024, Grant LuckyPuppy514 (https://github.com/LuckyPuppy514)
-// @version                 1.2.7
+// @version                 1.4.3
 // @license                 MIT
 // @description             Play web video via external player
 // @description:zh-CN       使用外部播放器播放网页中的视频
@@ -28,6 +28,67 @@
 const DEBUG = false;
 
 const PROJECT_NAME = 'external-player';
+const WEBLAB_URL_ONLY_MODE = false;
+const WEBLAB_SUPPRESS_LEGACY_UI = false;
+const WEBLAB_BUTTON_LABEL = '';
+const WEBLAB_BUTTON_TITLE = '';
+
+function isWebLabAllowedPageUrl(pageUrl) {
+    let parsedUrl;
+    try {
+        parsedUrl = new URL(pageUrl);
+    } catch (error) {
+        return false;
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        return false;
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    if (hostname === 'youtu.be') {
+        return /^\/[^/]+\/?$/.test(parsedUrl.pathname);
+    }
+
+    if (hostname === 'bilibili.com' || hostname === 'www.bilibili.com') {
+        return /^\/video\/(?:BV[A-Za-z0-9]+|av\d+)(?:\/|$)/i.test(
+            parsedUrl.pathname) ||
+            /^\/bangumi\/play\/(?:ep|ss)\d+(?:\/|$)/i.test(
+                parsedUrl.pathname);
+    }
+    if (hostname === 'live.bilibili.com') {
+        return /^\/(?:blanc\/)?\d+(?:\/|$)/.test(parsedUrl.pathname);
+    }
+
+    if (hostname === 'youtube.com' || hostname.endsWith('.youtube.com')) {
+        if (parsedUrl.pathname === '/watch') {
+            return Boolean(parsedUrl.searchParams.get('v'));
+        }
+        return /^\/(?:shorts|live)\/[^/]+\/?$/.test(parsedUrl.pathname);
+    }
+
+    if (hostname === 'clips.twitch.tv') {
+        return /^\/[A-Za-z0-9_-]+\/?$/.test(parsedUrl.pathname);
+    }
+    if (!['twitch.tv', 'www.twitch.tv', 'm.twitch.tv'].includes(hostname)) {
+        return false;
+    }
+    if (/^\/videos\/\d+\/?$/.test(parsedUrl.pathname) ||
+        /^\/[A-Za-z0-9_]+\/clip\/[A-Za-z0-9_-]+\/?$/.test(
+            parsedUrl.pathname)) {
+        return true;
+    }
+
+    const channelMatch = parsedUrl.pathname.match(/^\/([A-Za-z0-9_]+)\/?$/);
+    if (!channelMatch) {
+        return false;
+    }
+    const reservedTwitchPaths = new Set([
+        'browse', 'directory', 'downloads', 'drops', 'following', 'inventory',
+        'jobs', 'login', 'messages', 'p', 'search', 'settings', 'signup',
+        'store', 'subscriptions', 'turbo', 'wallet', 'whispers',
+    ]);
+    return !reservedTwitchPaths.has(channelMatch[1].toLowerCase());
+}
 
 const SETTING_URL = DEBUG === true ? 'http://127.0.0.1:5500/setting.html' : undefined;
 
@@ -37,7 +98,7 @@ const VIDEO_URL_REGEX_EXACT = /^https?:\/\/((?![^"^']*http)[^"^']+(\.|%2e)(mp4|m
 
 const defaultConfig = {
     global: {
-        version: '1.2.7',
+        version: '1.4.3',
         language: (navigator.language || navigator.userLanguage) === 'zh-CN' ? 'zh' : 'en',
         buttonXCoord: '0',
         buttonYCoord: '0',
@@ -92,7 +153,7 @@ const defaultConfig = {
                 ],
                 preferredQuality: '127',
                 preferredSubtitle: 'off',
-                preferredCodec: '12',
+                preferredCodec: '7',
             },
             bilibiliLive: {
                 regex: [
@@ -100,7 +161,7 @@ const defaultConfig = {
                     "https://live.bilibili.com/roomid=\\d+.*",
                     "https://live.bilibili.com/blanc/\\d+.*"
                 ],
-                preferredQuality: '4',
+                preferredQuality: '10000',
                 preferredLine: '0',
             },
             aniGamer: {
@@ -120,7 +181,7 @@ const defaultConfig = {
             system: 'mac',
             icon: 'data:image/png;base64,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',
             iconSize: 53,
-            playEvent: "const delimiter = '&';\n\nlet args = [\n    `url=${encodeURIComponent(media.video)}`,\n    media.origin ? `mpv_http-header-fields=${encodeURIComponent('origin: ' + media.origin)}` : '',\n    media.referer ? `mpv_http-header-fields=${encodeURIComponent('referer: ' + media.referer)}` : '',\n]\nargs = args.filter(item => item !== '');\n\nconsole.log(args);\n\nwindow.open(`iina://weblink?${args.join(delimiter)}`, '_self');",
+            playEvent: "const delimiter = '&';\n\nlet args = [\n    `url=${encodeURIComponent(media.video)}`,\n    media.origin ? `mpv_http-header-fields=${encodeURIComponent('origin: ' + media.origin)}` : '',\n    media.referer ? `mpv_http-header-fields=${encodeURIComponent('referer: ' + media.referer)}` : '',\n]\nargs = args.filter(item => item !== '');\n\nwindow.open(`iina://weblink?${args.join(delimiter)}`, '_self');",
             presetEvent: {
                 playAuto: false,
                 pauseAuto: true,
@@ -135,7 +196,7 @@ const defaultConfig = {
             system: 'windows',
             icon: 'data:image/png;base64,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',
             iconSize: 50,
-            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.subtitle ? `/sub=\"${media.subtitle}\"` : '',\n    media.origin ? `/headers=\"origin: ${media.origin}\"` : '',\n    media.referer ? `/referer=\"${media.referer}\"` : '',\n    config.networkProxy ? `/user_agent=\"${config.networkProxy}\"` : '',\n    media.title ? `/title=\"${media.title}\"` : '',\n    media.time ? `/seek=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nconsole.log(args);\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
+            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.subtitle ? `/sub=\"${media.subtitle}\"` : '',\n    media.origin ? `/headers=\"origin: ${media.origin}\"` : '',\n    media.referer ? `/referer=\"${media.referer}\"` : '',\n    config.networkProxy ? `/user_agent=\"${config.networkProxy}\"` : '',\n    media.title ? `/title=\"${media.title}\"` : '',\n    media.time ? `/seek=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
             presetEvent: {
                 playAuto: false,
                 pauseAuto: true,
@@ -150,7 +211,7 @@ const defaultConfig = {
             system: 'windows',
             icon: 'data:image/png;base64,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',
             iconSize: 52,
-            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.audio ? `--audio-file=\"${media.audio}\"` : '',\n    media.subtitle ? `--sub-file=\"${media.subtitle}\"` : '',\n    media.origin ? `--http-header-fields=\"origin: ${media.origin}\"` : '',\n    media.referer ? `--http-header-fields=\"referer: ${media.referer}\"` : '',\n    media.cookie ? `--http-header-fields=\"cookie: ${media.cookie}\"` : '',\n    config.networkProxy ? `--http-proxy=\"${config.networkProxy}\"` : '',\n    media.ytdlp.networkProxy ? `--ytdl-raw-options=\"proxy=[${media.ytdlp.networkProxy}]\"` : '',\n    media.ytdlp.quality ? `--ytdl-format=\"bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best\"` : '',\n    media.bilibili.cid ? `--script-opts-append=\"cid=${media.bilibili.cid}\"` : '',\n    media.title ? `--force-media-title=\"${media.title}\"` : '',\n    media.time ? `--start=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nconsole.log(args);\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
+            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.audio ? `--audio-file=\"${media.audio}\"` : '',\n    media.subtitle ? `--sub-file=\"${media.subtitle}\"` : '',\n    media.origin ? `--http-header-fields=\"origin: ${media.origin}\"` : '',\n    media.referer ? `--http-header-fields=\"referer: ${media.referer}\"` : '',\n    media.cookie ? `--http-header-fields=\"cookie: ${media.cookie}\"` : '',\n    config.networkProxy ? `--http-proxy=\"${config.networkProxy}\"` : '',\n    media.ytdlp.networkProxy ? `--ytdl-raw-options=\"proxy=[${media.ytdlp.networkProxy}]\"` : '',\n    media.ytdlp.quality ? `--ytdl-format=\"bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best\"` : '',\n    media.bilibili.cid ? `--script-opts-append=\"cid=${media.bilibili.cid}\"` : '',\n    media.bilibili.roomId ? `--script-opts-append=\"bilibili_live_quality-room_id=${media.bilibili.roomId}\"` : '',\n    media.bilibili.vodManifest ? `--script-opts-append=\"bilibili_vod_quality-manifest=${media.bilibili.vodManifest}\"` : '',\n    media.title ? `--force-media-title=\"${media.title}\"` : '',\n    media.time ? `--start=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
             presetEvent: {
                 playAuto: false,
                 pauseAuto: true,
@@ -165,7 +226,7 @@ const defaultConfig = {
             system: 'windows',
             icon: 'data:image/png;base64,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',
             iconSize: 50,
-            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.audio ? `--audio-file=\"${media.audio}\"` : '',\n    media.subtitle ? `--sub-file=\"${media.subtitle}\"` : '',\n    media.origin ? `--http-header-fields=\"origin: ${media.origin}\"` : '',\n    media.referer ? `--http-header-fields=\"referer: ${media.referer}\"` : '',\n    media.cookie ? `--http-header-fields=\"cookie: ${media.cookie}\"` : '',\n    config.networkProxy ? `--http-proxy=\"${config.networkProxy}\"` : '',\n    media.ytdlp.networkProxy ? `--ytdl-raw-options=\"proxy=[${media.ytdlp.networkProxy}]\"` : '',\n    media.ytdlp.quality ? `--ytdl-format=\"bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best\"` : '',\n    media.bilibili.cid ? `--script-opts=\"cid=${media.bilibili.cid}\"` : '',\n    media.title ? `--force-media-title=\"${media.title}\"` : '',\n    media.time ? `--start=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nconsole.log(args);\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
+            playEvent: "let args = [\n    `\"${media.video}\"`,\n    media.audio ? `--audio-file=\"${media.audio}\"` : '',\n    media.subtitle ? `--sub-file=\"${media.subtitle}\"` : '',\n    media.origin ? `--http-header-fields=\"origin: ${media.origin}\"` : '',\n    media.referer ? `--http-header-fields=\"referer: ${media.referer}\"` : '',\n    media.cookie ? `--http-header-fields=\"cookie: ${media.cookie}\"` : '',\n    config.networkProxy ? `--http-proxy=\"${config.networkProxy}\"` : '',\n    media.ytdlp.networkProxy ? `--ytdl-raw-options=\"proxy=[${media.ytdlp.networkProxy}]\"` : '',\n    media.ytdlp.quality ? `--ytdl-format=\"bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best\"` : '',\n    media.bilibili.cid ? `--script-opts=\"cid=${media.bilibili.cid}\"` : '',\n    media.bilibili.roomId ? `--script-opts-append=\"bilibili_live_quality-room_id=${media.bilibili.roomId}\"` : '',\n    media.bilibili.vodManifest ? `--script-opts-append=\"bilibili_vod_quality-manifest=${media.bilibili.vodManifest}\"` : '',\n    media.title ? `--force-media-title=\"${media.title}\"` : '',\n    media.time ? `--start=\"${media.time}\"` : '',\n]\nargs = args.filter(item => item !== '');\n\nwindow.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');",
             presetEvent: {
                 playAuto: false,
                 pauseAuto: true,
@@ -190,7 +251,12 @@ const translations = {
         loadFail: 'Load fail',
         requireLoginOrVip: 'Require login or vip',
         noMatchingParserFound: 'No matching parser found',
-        onlyNewTabsCanCloseAutomatically: 'Only new tabs can close automatically'
+        onlyNewTabsCanCloseAutomatically: 'Only new tabs can close automatically',
+        chooseTemporaryQuality: 'Choose quality for this playback',
+        rightClickChooseQuality: 'Right-click to choose Bilibili live quality',
+        requestedQualityUnavailable: 'Requested quality is unavailable; using',
+        liveNotStarted: 'The live room is not streaming',
+        cancel: 'Cancel'
     },
     zh: {
         loadSuccessfully: '加载成功',
@@ -199,12 +265,111 @@ const translations = {
         loadFail: '加载失败',
         requireLoginOrVip: '需要登录或会员',
         noMatchingParserFound: '没有匹配的解析器',
-        onlyNewTabsCanCloseAutomatically: '只有新标签页才能自动关闭'
+        onlyNewTabsCanCloseAutomatically: '只有新标签页才能自动关闭',
+        chooseTemporaryQuality: '选择本次播放画质',
+        rightClickChooseQuality: '右键可临时选择 B站直播画质',
+        requestedQualityUnavailable: '所选画质不可用，已自动使用',
+        liveNotStarted: '直播间当前未开播',
+        cancel: '取消'
     }
 };
 
 const REFRESH_INTERVAL = 500;
 const MAX_TRY_COUNT = 5;
+const BILIBILI_LIVE_QUALITY_NAMES = {
+    '30000': '杜比',
+    '20000': '4K',
+    '15000': '2K',
+    '10000': '原画',
+    '400': '蓝光',
+    '250': '超清',
+    '150': '高清',
+    '80': '流畅'
+};
+const BILIBILI_VOD_MANIFEST_VERSION = 1;
+const BILIBILI_VOD_MANIFEST_MAX_LENGTH = 22000;
+const BILIBILI_VOD_CODEC_FALLBACK = ['7'];
+const BILIBILI_VOD_YTDL_FORMAT = 'bestvideo[vcodec^=avc1]+bestaudio/bestvideo[vcodec^=h264]+bestaudio/bestvideo[vcodec!^=av01]+bestaudio/best';
+
+function buildMpvScriptOptions(media) {
+    const values = [];
+    if (media.bilibili.cid) {
+        values.push(`cid=${media.bilibili.cid}`);
+    }
+    if (media.bilibili.roomId) {
+        values.push(`bilibili_live_quality-room_id=${media.bilibili.roomId}`);
+    }
+    if (media.bilibili.vodManifest) {
+        values.push(`bilibili_vod_quality-manifest=${media.bilibili.vodManifest}`);
+    }
+    return values.join(',');
+}
+
+function getMpvYtdlFormat(media) {
+    const source = String(media.webpage || media.video || '');
+    if (/^https:\/\/(?:www\.)?bilibili\.com\/(?:video\/|bangumi\/play\/)/i.test(source)) {
+        return BILIBILI_VOD_YTDL_FORMAT;
+    }
+    return media.ytdlp.quality ?
+        `bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best` : '';
+}
+
+function normalizeMpvPageUrl(pageUrl) {
+    const parsedUrl = new URL(pageUrl);
+
+    if (parsedUrl.hostname === 'live.bilibili.com') {
+        const roomMatch = parsedUrl.pathname.match(/^\/(?:roomid=|blanc\/)?(\d+)/);
+        if (roomMatch) {
+            return `https://live.bilibili.com/${roomMatch[1]}`;
+        }
+        const activityRoomId = parsedUrl.searchParams.get('room_id');
+        if (/^\d+$/.test(activityRoomId || '')) {
+            return `https://live.bilibili.com/${activityRoomId}`;
+        }
+    }
+
+    if (parsedUrl.hostname === 'www.bilibili.com') {
+        const videoMatch = parsedUrl.pathname.match(/^\/video\/(BV[A-Za-z0-9]+)/i);
+        if (videoMatch) {
+            const stableUrl = new URL(
+                `https://www.bilibili.com/video/${videoMatch[1]}/`);
+            const part = parsedUrl.searchParams.get('p');
+            if (/^[1-9]\d*$/.test(part || '')) {
+                stableUrl.searchParams.set('p', part);
+            }
+            return stableUrl.href;
+        }
+    }
+
+    return pageUrl;
+}
+
+function launchMpvPlayer(player, media) {
+    const sourcePageUrl = media.webpage || media.video;
+    if (typeof sourcePageUrl !== 'string' ||
+        !/^https?:\/\//i.test(sourcePageUrl) ||
+        /[\u0000-\u0020\u007f"]/.test(sourcePageUrl)) {
+        throw new Error('Invalid HTTP(S) page URL');
+    }
+
+    let pageUrl;
+    try {
+        pageUrl = normalizeMpvPageUrl(sourcePageUrl);
+    } catch (error) {
+        throw new Error('Invalid HTTP(S) page URL');
+    }
+    const parsedUrl = new URL(pageUrl);
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        throw new Error('Invalid HTTP(S) page URL');
+    }
+    if (WEBLAB_URL_ONLY_MODE && !isWebLabAllowedPageUrl(pageUrl)) {
+        throw new Error('Unsupported WebLab website');
+    }
+
+    window.open(`ush://${player.name}?${compress(`"${pageUrl}"`)}`, '_self');
+}
+
+class UserCancelledError extends Error {}
 
 var currentTryCount;
 var currentConfig;
@@ -220,13 +385,18 @@ class BaseParser {
         currentMedia = {
             video: undefined,
             audio: undefined,
+            webpage: undefined,
             subtitle: undefined,
             title: undefined,
             origin: undefined,
             referer: undefined,
             time: undefined,
             bilibili: {
-                cid: undefined
+                cid: undefined,
+                roomId: undefined,
+                vodManifest: undefined,
+                playlist: [],
+                subtitle: undefined
             },
             ytdlp: {
                 quality: undefined,
@@ -235,6 +405,9 @@ class BaseParser {
         }
     }
     async execute() {}
+    supportsQualitySelection() {
+        return false;
+    }
     async parseVideo() {
         currentMedia.video = location.href;
     }
@@ -257,7 +430,7 @@ class BaseParser {
                 return;
             }
         } catch (error) {
-            console.error("获取开始时间失败", error);
+            console.error("获取开始时间失败");
         }
     }
     async check(video) {
@@ -287,7 +460,7 @@ class BaseParser {
                     video.pause();
                 }
             } catch (error) {
-                console.error('暂停失败', error);
+                console.error('暂停失败');
             } finally {
                 await sleep(REFRESH_INTERVAL * 3);
             }
@@ -303,12 +476,13 @@ class BaseParser {
                 showToast(translation.onlyNewTabsCanCloseAutomatically);
             }
         } catch (error) {
-            console.error('关闭失败', error);
+            console.error('关闭失败');
         }
     }
-    async play(player) {
+    async play(player, playOptions = {}) {
         try {
             showLoading(6000);
+            this.playOptions = playOptions;
 
             // 别名，方便播放事件使用
             currentPlayer = player;
@@ -334,8 +508,11 @@ class BaseParser {
                     }
                     await sleep(REFRESH_INTERVAL * 2);
                 } catch (error) {
+                    if (error instanceof UserCancelledError) {
+                        throw error;
+                    }
                     latestError = error;
-                    console.error(`第${currentTryCount}次尝试解析失败：`, error);
+                    console.error(`第${currentTryCount}次尝试解析失败`);
                 }
             }
             while (currentTryCount < MAX_TRY_COUNT);
@@ -353,51 +530,29 @@ class BaseParser {
                 media.time = undefined;
             }
 
-            if (player.playEvent) {
+            // 保留稳定网页 URL 作为播放项。B站点播由 Lua 在 on_load 阶段应用
+            // 浏览器取得的 DASH 清单；没有清单时仍回退到 yt-dlp。
+            if ((player.name === 'MPV' || player.name === 'MPVNET') && media.webpage) {
+                media = {
+                    ...media,
+                    video: media.webpage,
+                    audio: undefined,
+                };
+            }
+
+            const useUrlOnlyMpvLauncher =
+                player.name === 'MPV' || player.name === 'MPVNET';
+            if (useUrlOnlyMpvLauncher) {
+                launchMpvPlayer(player, media);
+            } else if (player.playEvent) {
                 try {
                     eval(policy.createScript(player.playEvent));
                 } catch (error) {
                     if (error.toString().includes('unsafe-eval')) {
                         console.log('unsafe-eval: try to execute default play event');
 
-                        if ('MPV' === player.name) {
-                            let args = [
-                                `"${media.video}"`,
-                                media.audio ? `--audio-file="${media.audio}"` : '',
-                                media.subtitle ? `--sub-file="${media.subtitle}"` : '',
-                                media.origin ? `--http-header-fields="origin: ${media.origin}"` : '',
-                                media.referer ? `--http-header-fields="referer: ${media.referer}"` : '',
-                                media.cookie ? `--http-header-fields="cookie: ${media.cookie}"` : '',
-                                config.networkProxy ? `--http-proxy="${config.networkProxy}"` : '',
-                                media.ytdlp.networkProxy ? `--ytdl-raw-options="proxy=[${media.ytdlp.networkProxy}]"` : '',
-                                media.ytdlp.quality ? `--ytdl-format="bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best"` : '',
-                                media.bilibili.cid ? `--script-opts-append="cid=${media.bilibili.cid}"` : '',
-                                media.title ? `--force-media-title="${media.title}"` : '',
-                                media.time ? `--start="${media.time}"` : '',
-                            ]
-                            args = args.filter(item => item !== '');
-                            console.log(args);
-                            window.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');
-
-                        } else if ('MPVNET' === player.name) {
-                            let args = [
-                                `"${media.video}"`,
-                                media.audio ? `--audio-file="${media.audio}"` : '',
-                                media.subtitle ? `--sub-file="${media.subtitle}"` : '',
-                                media.origin ? `--http-header-fields="origin: ${media.origin}"` : '',
-                                media.referer ? `--http-header-fields="referer: ${media.referer}"` : '',
-                                media.cookie ? `--http-header-fields="cookie: ${media.cookie}"` : '',
-                                config.networkProxy ? `--http-proxy="${config.networkProxy}"` : '',
-                                media.ytdlp.networkProxy ? `--ytdl-raw-options="proxy=[${media.ytdlp.networkProxy}]"` : '',
-                                media.ytdlp.quality ? `--ytdl-format="bestvideo[height<=?${media.ytdlp.quality}]+bestaudio/best"` : '',
-                                media.bilibili.cid ? `--script-opts="cid=${media.bilibili.cid}"` : '',
-                                media.title ? `--force-media-title="${media.title}"` : '',
-                                media.time ? `--start="${media.time}"` : '',
-                            ]
-                            args = args.filter(item => item !== '');
-                            console.log(args);
-                            window.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');
-
+                        if ('MPV' === player.name || 'MPVNET' === player.name) {
+                            launchMpvPlayer(player, media, config);
                         } else if ('PotPlayer' === player.name) {
                             let args = [
                                 `"${media.video}"`,
@@ -409,7 +564,6 @@ class BaseParser {
                                 media.time ? `/seek="${media.time}"` : '',
                             ]
                             args = args.filter(item => item !== '');
-                            console.log(args);
                             window.open(`ush://${player.name}?${compress(args.join(' '))}`, '_self');
 
                         } else if ('IINA' === player.name) {
@@ -420,7 +574,6 @@ class BaseParser {
                                 media.referer ? `mpv_http-header-fields=${encodeURIComponent('referer: ' + media.referer)}` : '',
                             ]
                             args = args.filter(item => item !== '');
-                            console.log(args);
                             window.open(`iina://weblink?${args.join(delimiter)}`, '_self');
 
                         } else {
@@ -439,7 +592,9 @@ class BaseParser {
                 parser.pause();
             }
         } catch (error) {
-            showToast(translation.loadFail + ': ' + error.message);
+            if (!(error instanceof UserCancelledError)) {
+                showToast(translation.loadFail + ': ' + error.message);
+            }
         } finally {
             hideLoading();
         }
@@ -618,21 +773,34 @@ const PARSER = {
             const aid = videoInfo.aid;
             const cid = videoInfo.cid;
             const title = videoInfo.title;
-            const codecid = currentConfig.global.parser.bilibili.preferredCodec;
+            // The bundled 2022 libmpv cannot reliably open current Bilibili HEVC/AV1
+            // CDN URLs. Keep browser-authenticated DASH manifests on AVC.
+            const codecid = '7';
             const quality = currentConfig.global.parser.bilibili.preferredQuality;
 
             currentMedia.bilibili.cid = cid;
+            currentMedia.bilibili.playlist = videoInfo.playlist || [];
+            currentMedia.webpage = currentUrl;
             currentMedia.title = title ? title : currentMedia.title;
             if (currentConfig.global.parser.bilibili.preferredSubtitle &&
                 currentConfig.global.parser.bilibili.preferredSubtitle !== 'off') {
-                currentMedia.subtitle = await this.getSubtitle(aid, cid);
+                currentMedia.bilibili.subtitle = await this.getSubtitle(aid, cid);
+                currentMedia.subtitle = currentMedia.bilibili.subtitle?.fallback;
             }
             // 支持传入音频优先获取 dash 格式视频，以支持更高分辨率
             if (currentPlayer.playEvent && currentPlayer.playEvent.indexOf('audio') > -1) {
                 const dash = await this.getDash(aid, cid, codecid, quality);
                 if (dash) {
-                    currentMedia.audio = dash.audio;
-                    currentMedia.video = dash.video;
+                    if (currentMedia.bilibili.vodManifest) {
+                        // Keep a stable playlist/history URL. The MPV hook replaces it with
+                        // the selected browser-authorized DASH video and audio before load.
+                        currentMedia.audio = undefined;
+                        currentMedia.subtitle = undefined;
+                        currentMedia.video = currentMedia.webpage;
+                    } else {
+                        currentMedia.audio = dash.audio;
+                        currentMedia.video = dash.video;
+                    }
                     return;
                 }
             }
@@ -659,7 +827,7 @@ const PARSER = {
                     title: title
                 };
             } catch (error) {
-                console.error(error.message);
+                console.error('读取页面视频信息失败');
             }
         }
         async getVideoInfoByBvid() {
@@ -684,6 +852,26 @@ const PARSER = {
             let aid = response.data.aid;
             let cid = response.data.cid;
             let title = response.data.title;
+            const bvid = response.data.bvid || currentUrl.match(/(BV[0-9a-zA-Z]+)/)?.[1];
+            let playlist = [];
+
+            for (const section of response.data.ugc_season?.sections || []) {
+                for (const episode of section.episodes || []) {
+                    const episodeBvid = episode.bvid || episode.arc?.bvid;
+                    if (!episodeBvid) continue;
+                    playlist.push([
+                        episodeBvid,
+                        episode.title || episode.arc?.title || episodeBvid
+                    ]);
+                }
+            }
+
+            if (playlist.length <= 1 && bvid && response.data.pages?.length > 1) {
+                playlist = response.data.pages.map((page, index) => [
+                    `${bvid}?p=${page.page || index + 1}`,
+                    page.part || `P${page.page || index + 1}`
+                ]);
+            }
 
             // 分 p 视频
             const ps = currentUrl.match(/[?&]p=([^&]+)/);
@@ -697,7 +885,8 @@ const PARSER = {
             return {
                 aid: aid,
                 cid: cid,
-                title: title
+                title: title,
+                playlist: playlist
             };
         }
         async getVideoInfoByEpid() {
@@ -745,25 +934,33 @@ const PARSER = {
                 episodes: response.result.episodes
             });
             let currentEpisode;
+            const playlist = [];
             for (let i = section.length - 1; i >= 0; i--) {
                 let episodes = section[i].episodes;
                 for (const episode of episodes) {
+                    if (episode.id) {
+                        playlist.push([
+                            `ep${episode.id}`,
+                            episode.share_copy || episode.long_title || episode.title || `ep${episode.id}`
+                        ]);
+                    }
                     if (episode.id == epid) {
                         currentEpisode = episode;
-                        break;
-                    }
-                }
-                if (currentEpisode) {
-                    return {
-                        aid: currentEpisode.aid,
-                        cid: currentEpisode.cid,
-                        title: currentEpisode.share_copy
                     }
                 }
             }
+            if (currentEpisode) {
+                return {
+                    aid: currentEpisode.aid,
+                    cid: currentEpisode.cid,
+                    title: currentEpisode.share_copy,
+                    playlist: playlist
+                };
+            }
         }
         async getDash(aid, cid, codecid, quality) {
-            const url = `https://api.bilibili.com/x/player/playurl?qn=120&otype=json&fourk=1&fnver=0&fnval=4048&avid=${aid}&cid=${cid}`;
+            currentMedia.bilibili.vodManifest = undefined;
+            const url = `https://api.bilibili.com/x/player/playurl?qn=127&otype=json&fourk=1&fnver=0&fnval=4048&avid=${aid}&cid=${cid}`;
             const response = await (await fetch(url, {
                 method: 'GET',
                 credentials: 'include'
@@ -772,42 +969,138 @@ const PARSER = {
                 currentTryCount = MAX_TRY_COUNT;
                 throw new Error(translation.requireLoginOrVip);
             }
-            let video = undefined;
-            let audio = undefined;
-            let dash = response.data.dash;
-            if (!dash) {
+            const dash = response.data.dash;
+            if (!dash?.video?.length) {
                 return undefined;
             }
-            let hiRes = dash.flac;
-            let dolby = dash.dolby;
-            if (hiRes && hiRes.audio) {
-                audio = hiRes.audio.baseUrl;
-            } else if (dolby && dolby.audio) {
-                audio = dolby.audio[0].base_url;
-            } else if (dash.audio) {
-                audio = dash.audio[0].baseUrl;
+
+            const streams = dash.video
+                .map(item => ({
+                    q: String(item.id),
+                    c: String(item.codecid),
+                    w: Number(item.width) || 0,
+                    h: Number(item.height) || 0,
+                    f: item.frameRate || item.frame_rate || '',
+                    u: item.baseUrl || item.base_url || ''
+                }))
+                .filter(item => item.u.startsWith('http') && item.c === '7');
+            const selected = this.selectDashVideo(streams, quality, codecid);
+            const audio = this.selectDashAudio(dash);
+            if (!selected || !audio) {
+                return undefined;
             }
-            let i = 0;
-            while (i < dash.video.length &&
-                dash.video[i].id > quality) {
-                i++;
-            }
-            video = dash.video[i].baseUrl;
-            let id = dash.video[i].id;
-            while (i < dash.video.length) {
-                if (dash.video[i].id != id) {
-                    break;
-                }
-                if (dash.video[i].codecid == codecid) {
-                    video = dash.video[i].baseUrl;
-                    break;
-                }
-                i++;
+
+            const manifest = this.buildVodManifest(
+                aid,
+                cid,
+                response.data,
+                streams,
+                audio,
+                selected,
+                codecid
+            );
+            if (manifest) {
+                currentMedia.bilibili.vodManifest = manifest;
             }
             return {
-                video: video,
+                video: selected.u,
                 audio: audio
             };
+        }
+        selectDashAudio(dash) {
+            const hiRes = dash.flac?.audio;
+            const dolby = dash.dolby?.audio?.[0];
+            const standard = dash.audio?.[0];
+            // Standard DASH audio is the most broadly compatible MPV input. Dolby/FLAC
+            // remain fallbacks for videos that do not expose the regular audio list.
+            const selected = standard || dolby || hiRes;
+            return selected?.baseUrl || selected?.base_url;
+        }
+        codecRank(codec, preferredCodec) {
+            const order = [String(preferredCodec), ...BILIBILI_VOD_CODEC_FALLBACK]
+                .filter((value, index, values) => values.indexOf(value) === index);
+            const index = order.indexOf(String(codec));
+            return index === -1 ? order.length + 1 : index;
+        }
+        selectDashVideo(streams, requestedQuality, preferredCodec) {
+            if (!streams.length) {
+                return undefined;
+            }
+            const requested = Number(requestedQuality);
+            const eligible = Number.isFinite(requested) ?
+                streams.filter(item => Number(item.q) <= requested) :
+                streams;
+            const pool = eligible.length ? eligible : streams;
+            const targetQuality = Math.max(...pool.map(item => Number(item.q) || 0));
+            return pool
+                .filter(item => Number(item.q) === targetQuality)
+                .sort((left, right) =>
+                    this.codecRank(left.c, preferredCodec) - this.codecRank(right.c, preferredCodec)
+                )[0];
+        }
+        reduceVodStreams(streams, preferredCodec, perQuality) {
+            const qualities = new Map();
+            for (const stream of streams) {
+                if (!qualities.has(stream.q)) {
+                    qualities.set(stream.q, []);
+                }
+                qualities.get(stream.q).push(stream);
+            }
+            return Array.from(qualities.entries())
+                .sort((left, right) => Number(right[0]) - Number(left[0]))
+                .flatMap(([, candidates]) => candidates
+                    .sort((left, right) =>
+                        this.codecRank(left.c, preferredCodec) - this.codecRank(right.c, preferredCodec)
+                    )
+                    .slice(0, perQuality));
+        }
+        buildVodManifest(aid, cid, playData, streams, audio, selected, preferredCodec) {
+            const names = {};
+            for (const item of playData.support_formats || []) {
+                const quality = String(item.quality || '');
+                if (quality) {
+                    names[quality] = item.new_description || item.display_desc || item.description || '';
+                }
+            }
+            const bvid = currentUrl.match(/(BV[0-9a-zA-Z]+)/)?.[1];
+            const epid = currentUrl.match(/\/(ep\d+)/)?.[1];
+            const page = currentUrl.match(/[?&]p=(\d+)/)?.[1];
+            const mediaKey = bvid && page ? `${bvid}?p=${page}` : (bvid || epid || `av${aid}:${cid}`);
+            const manifest = {
+                v: BILIBILI_VOD_MANIFEST_VERSION,
+                p: currentUrl,
+                k: mediaKey,
+                cid: String(cid),
+                pc: String(preferredCodec),
+                s: {
+                    q: selected.q,
+                    c: selected.c
+                },
+                a: audio,
+                q: streams,
+                n: names,
+                l: currentMedia.bilibili.playlist || [],
+                sub: currentMedia.bilibili.subtitle
+            };
+
+            let encoded = encodeBase64Url(JSON.stringify(manifest));
+            if (encoded.length > BILIBILI_VOD_MANIFEST_MAX_LENGTH) {
+                manifest.q = this.reduceVodStreams(streams, preferredCodec, 2);
+                encoded = encodeBase64Url(JSON.stringify(manifest));
+            }
+            if (encoded.length > BILIBILI_VOD_MANIFEST_MAX_LENGTH) {
+                manifest.q = this.reduceVodStreams(streams, preferredCodec, 1);
+                encoded = encodeBase64Url(JSON.stringify(manifest));
+            }
+            if (encoded.length > BILIBILI_VOD_MANIFEST_MAX_LENGTH && manifest.l.length) {
+                manifest.l = manifest.l.map(item => [item[0]]);
+                encoded = encodeBase64Url(JSON.stringify(manifest));
+            }
+            if (encoded.length > BILIBILI_VOD_MANIFEST_MAX_LENGTH) {
+                console.warn('Bilibili VOD manifest is too large; falling back to yt-dlp');
+                return undefined;
+            }
+            return encoded;
         }
         async getFlvOrMP4(aid, cid) {
             const url = `https://api.bilibili.com/x/player/playurl?qn=120&otype=json&fourk=1&fnver=0&fnval=128&avid=${aid}&cid=${cid}`;
@@ -830,59 +1123,167 @@ const PARSER = {
 
             if (response.code === 0 && response.data.subtitle && response.data.subtitle.subtitles.length > 0) {
                 let subtitles = response.data.subtitle.subtitles;
-                let url = subtitles[0].subtitle_url;
-                let lan = subtitles[0].lan;
+                let selected = subtitles[0];
                 for (const subtitle of subtitles) {
                     if (currentConfig.global.parser.bilibili.preferredSubtitle.startsWith("zh") &&
                         subtitle.lan.startsWith("zh")) {
-                        url = subtitle.subtitle_url;
-                        lan = subtitle.lan;
+                        selected = subtitle;
                     }
-                    if (subtitle.lan == currentConfig.subtitlePrefer) {
-                        url = subtitle.subtitle_url;
-                        lan = subtitle.lan;
+                    if (subtitle.lan == currentConfig.global.parser.bilibili.preferredSubtitle) {
+                        selected = subtitle;
                         break;
                     }
                 }
-                if (url) {
-                    return `https://www.lckp.top/common/bilibili/jsonToSrt/?url=https:${url}&lan=${lan}`;
+                if (selected?.subtitle_url) {
+                    const source = selected.subtitle_url.startsWith('//') ?
+                        `https:${selected.subtitle_url}` : selected.subtitle_url;
+                    return {
+                        u: source,
+                        l: selected.lan || '',
+                        n: selected.lan_doc || selected.lan || 'Bilibili subtitle',
+                        fallback: `https://www.lckp.top/common/bilibili/jsonToSrt/?url=${encodeURIComponent(source)}&lan=${selected.lan || ''}`
+                    };
                 }
             }
         }
     },
     BILIBILI_LIVE: class Parser extends BaseParser {
+        supportsQualitySelection() {
+            return true;
+        }
         async execute() {
             await this.parseVideo();
             await this.parseTitle();
             await this.parseReferer();
+            if (this.roomId) {
+                currentMedia.referer = `https://live.bilibili.com/${this.roomId}`;
+            }
         }
         async parseVideo() {
-            const roomids = currentUrl.match(
-                /.*(roomid=|blanc\/|live.bilibili.com\/)(\d+).*/
-            );
-            const roomid = roomids ? roomids[2] : undefined;
+            const roomid = this.getRoomId();
 
             if (!roomid) {
                 throw new Error('can not find roomid');
             }
+            this.roomId = roomid;
+            currentMedia.bilibili.roomId = roomid;
 
-            const quality = currentConfig.global.parser.bilibiliLive.preferredQuality;
-            const url = `https://api.live.bilibili.com/room/v1/Room/playUrl?quality=${quality}&cid=${roomid}`;
+            let requestedQuality = String(currentConfig.global.parser.bilibiliLive.preferredQuality || '10000');
+            let playInfo = await this.requestPlayInfo(roomid, requestedQuality);
+
+            if (this.playOptions?.selectQuality) {
+                const qualities = this.getAvailableQualities(playInfo.playurl);
+                hideLoading();
+                requestedQuality = await showChoiceDialog(
+                    translation.chooseTemporaryQuality,
+                    qualities,
+                    requestedQuality
+                );
+                if (!requestedQuality) {
+                    throw new UserCancelledError();
+                }
+                showLoading(6000);
+                playInfo = await this.requestPlayInfo(roomid, requestedQuality);
+            }
+
+            const selectedStream = this.selectStream(playInfo.playurl, requestedQuality);
+            currentMedia.video = selectedStream.url;
+            if (selectedStream.quality !== requestedQuality) {
+                const qualityName = this.getQualityName(playInfo.playurl, selectedStream.quality);
+                showToast(`${translation.requestedQualityUnavailable} ${qualityName}`);
+            }
+        }
+        getRoomId() {
+            const roomids = currentUrl.match(/(?:roomid=|blanc\/|live\.bilibili\.com\/)(\d+)/);
+            return roomids ? roomids[1] : undefined;
+        }
+        async requestPlayInfo(roomid, quality) {
+            const params = new URLSearchParams({
+                room_id: roomid,
+                qn: quality,
+                protocol: '0,1',
+                format: '0,1,2',
+                codec: '0,1',
+                mask: '0',
+                no_playurl: '0',
+                platform: 'web',
+                ptype: '8',
+                dolby: '5',
+                panorama: '1'
+            });
+            const url = `https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo?${params}`;
             const response = await (await fetch(url, {
                 method: 'GET',
                 credentials: 'include'
             })).json();
 
-            const durls = response.data.durl;
-            const line = currentConfig.global.parser.bilibiliLive.preferredLine;
-            let durl = durls[durls.length - 1];
-            for (let index = 0; index < durls.length; index++) {
-                if (line == index) {
-                    durl = durls[index];
-                    break;
+            if (response.code !== 0) {
+                throw new Error(response.message || `Bilibili API error: ${response.code}`);
+            }
+            if (response.data?.live_status !== 1) {
+                throw new Error(translation.liveNotStarted);
+            }
+            const playurl = response.data?.playurl_info?.playurl;
+            if (!playurl?.stream?.length) {
+                throw new Error(translation.requireLoginOrVip);
+            }
+            return {
+                playurl: playurl
+            };
+        }
+        getQualityName(playurl, quality) {
+            const description = playurl.g_qn_desc?.find(item => String(item.qn) === String(quality));
+            return description?.desc || BILIBILI_LIVE_QUALITY_NAMES[String(quality)] || String(quality);
+        }
+        getAvailableQualities(playurl) {
+            const qualities = new Set();
+            for (const stream of playurl.stream || []) {
+                for (const format of stream.format || []) {
+                    for (const codec of format.codec || []) {
+                        for (const quality of codec.accept_qn || []) {
+                            qualities.add(String(quality));
+                        }
+                        if (codec.current_qn) {
+                            qualities.add(String(codec.current_qn));
+                        }
+                    }
                 }
             }
-            currentMedia.video = durl.url;
+            return Array.from(qualities)
+                .sort((a, b) => Number(b) - Number(a))
+                .map(quality => ({
+                    value: quality,
+                    label: this.getQualityName(playurl, quality)
+                }));
+        }
+        selectStream(playurl, requestedQuality) {
+            const candidates = [];
+            const preferredLine = Number(currentConfig.global.parser.bilibiliLive.preferredLine || 0);
+            for (const stream of playurl.stream || []) {
+                for (const format of stream.format || []) {
+                    for (const codec of format.codec || []) {
+                        const urlInfo = codec.url_info?.[preferredLine] || codec.url_info?.[0];
+                        if (!urlInfo?.host || !codec.base_url) {
+                            continue;
+                        }
+                        const quality = String(codec.current_qn || '');
+                        let score = quality === String(requestedQuality) ? 1000 : Number(quality) / 100000;
+                        if (stream.protocol_name === 'http_hls') score += 100;
+                        if (format.format_name === 'fmp4') score += 50;
+                        if (codec.codec_name === 'avc') score += 20;
+                        candidates.push({
+                            url: urlInfo.host + codec.base_url + urlInfo.extra,
+                            quality: quality,
+                            score: score
+                        });
+                    }
+                }
+            }
+            candidates.sort((a, b) => b.score - a.score);
+            if (!candidates.length) {
+                throw new Error(translation.loadFail);
+            }
+            return candidates[0];
         }
     },
     ANI_GAMER: class Parser extends BaseParser {
@@ -968,6 +1369,19 @@ const PARSER = {
     }
 };
 
+function encodeBase64Url(value) {
+    const bytes = new TextEncoder().encode(value);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/g, '');
+}
+
 function compress(str) {
     return btoa(String.fromCharCode(...pako.gzip(str)));
 };
@@ -1018,6 +1432,15 @@ function updateConfig(defaultConfig, config) {
     }
 
     const newConfig = mergeDefaults(defaultConfig, config);
+    const legacyLiveQualityMap = {
+        '4': '10000',
+        '3': '150',
+        '2': '80'
+    };
+    const liveQuality = String(newConfig.global.parser.bilibiliLive.preferredQuality);
+    if (legacyLiveQualityMap[liveQuality]) {
+        newConfig.global.parser.bilibiliLive.preferredQuality = legacyLiveQualityMap[liveQuality];
+    }
     for (let index = 0; index < defaultConfig.players.length; index++) {
         const dp = defaultConfig.players[index];
         const np = newConfig.players[index];
@@ -1037,13 +1460,21 @@ function updateConfig(defaultConfig, config) {
 }
 
 function matchParser(parser, url) {
-    for (const key in parser) {
+    if (WEBLAB_URL_ONLY_MODE) {
+        return /^https?:\/\//i.test(url) ? new PARSER.YTDLP() : undefined;
+    }
+    const keys = Object.keys(parser);
+    if (isBilibiliLiveUrl(url) && keys.includes('bilibiliLive')) {
+        keys.splice(keys.indexOf('bilibiliLive'), 1);
+        keys.unshift('bilibiliLive');
+    }
+    for (const key of keys) {
         for (const regex of parser[key].regex) {
             if (!regex || regex.startsWith('#') || regex.startsWith('//')) {
                 continue;
             }
             if (new RegExp(regex).test(url)) {
-                console.log(`match parser regex: ${new RegExp(regex)}\n${url}`);
+                console.log('parser matched');
                 return new PARSER[key.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()]();
             }
         }
@@ -1100,7 +1531,11 @@ var loadingDiv;
 var settingButton;
 var settingIframe;
 var loadingId;
+var toastId;
 var isReloading = false;
+// init() 会在每次 SPA 换页和保存配置后重新执行，全局监听器只能注册一次
+var topListenerRegistered = false;
+var iframeListenerRegistered = false;
 
 function appendCss() {
     if (style) {
@@ -1108,6 +1543,12 @@ function appendCss() {
     }
     style = document.createElement('style');
     style.innerHTML = policy.createHTML(`
+        ${WEBLAB_SUPPRESS_LEGACY_UI ? `
+        #external-player-button-div,
+        #external-player-weblab-button-div {
+            display: none !important;
+        }
+        ` : ''}
         #${PROJECT_NAME}-toast-div {
             z-index: ${FIRST_Z_INDEX};
             position: fixed;
@@ -1234,6 +1675,51 @@ function appendCss() {
             background-color: #fff;
             display: none;
         }
+        #${PROJECT_NAME}-choice-overlay {
+            z-index: ${FIRST_Z_INDEX + 1};
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.45);
+        }
+        #${PROJECT_NAME}-choice-dialog {
+            width: min(360px, calc(100vw - 32px));
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+            background: #fff;
+            color: ${COLOR.TEXT};
+            font: 14px/1.5 sans-serif;
+        }
+        #${PROJECT_NAME}-choice-dialog h3 {
+            margin: 0 0 14px;
+            font-size: 18px;
+        }
+        #${PROJECT_NAME}-choice-dialog .choice-options {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        #${PROJECT_NAME}-choice-dialog button {
+            min-height: 40px;
+            border: 1px solid ${COLOR.BORDER};
+            border-radius: 8px;
+            cursor: pointer;
+            background: #fff;
+            color: ${COLOR.TEXT};
+        }
+        #${PROJECT_NAME}-choice-dialog button:hover,
+        #${PROJECT_NAME}-choice-dialog button.active {
+            border-color: ${COLOR.PRIMARY};
+            background: ${COLOR.PRIMARY};
+            color: ${COLOR.TEXT_ACTIVE};
+        }
+        #${PROJECT_NAME}-choice-dialog .choice-cancel {
+            width: 100%;
+            margin-top: 14px;
+        }
     `);
     document.head.appendChild(style);
 }
@@ -1252,7 +1738,11 @@ function showToast(message) {
     toastDiv.textContent = message;
     toastDiv.style.opacity = '0.9';
     toastDiv.style.display = 'block';
-    setTimeout(() => {
+    if (toastId) {
+        clearTimeout(toastId);
+    }
+    toastId = setTimeout(() => {
+        toastId = undefined;
         toastDiv.style.opacity = '0';
         toastDiv.style.display = 'none';
     }, 5000);
@@ -1290,6 +1780,62 @@ function hideLoading() {
     loadingDiv.style.display = 'none';
 }
 
+function isBilibiliLiveUrl(url) {
+    return /^https:\/\/live\.bilibili\.com\/(?:roomid=|blanc\/)?\d+/.test(url);
+}
+
+function showChoiceDialog(title, options, preferredValue) {
+    if (!options?.length) {
+        return Promise.resolve(preferredValue);
+    }
+    return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.id = `${PROJECT_NAME}-choice-overlay`;
+
+        const dialog = document.createElement('div');
+        dialog.id = `${PROJECT_NAME}-choice-dialog`;
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        dialog.appendChild(heading);
+
+        const optionContainer = document.createElement('div');
+        optionContainer.className = 'choice-options';
+        for (const option of options) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = option.label;
+            if (String(option.value) === String(preferredValue)) {
+                button.classList.add('active');
+            }
+            button.addEventListener('click', () => close(String(option.value)));
+            optionContainer.appendChild(button);
+        }
+        dialog.appendChild(optionContainer);
+
+        const cancelButton = document.createElement('button');
+        cancelButton.type = 'button';
+        cancelButton.className = 'choice-cancel';
+        cancelButton.textContent = translation.cancel;
+        cancelButton.addEventListener('click', () => close());
+        dialog.appendChild(cancelButton);
+        overlay.appendChild(dialog);
+
+        const keydownHandler = event => {
+            if (event.key === 'Escape') close();
+        };
+        const close = value => {
+            document.removeEventListener('keydown', keydownHandler);
+            overlay.remove();
+            resolve(value);
+        };
+        overlay.addEventListener('click', event => {
+            if (event.target === overlay) close();
+        });
+        document.addEventListener('keydown', keydownHandler);
+        document.body.appendChild(overlay);
+    });
+}
+
 function appendButtonDiv() {
     const BUTTON_DIV_ID = `${PROJECT_NAME}-button-div`;
     if (document.getElementById(BUTTON_DIV_ID)) {
@@ -1304,6 +1850,7 @@ function appendButtonDiv() {
         }
         let offsetX = e.clientX - buttonDiv.getBoundingClientRect().left;
         let offsetY = e.clientY - buttonDiv.getBoundingClientRect().top;
+        let moved = false;
 
         document.addEventListener('mouseup', mouseUpHandler);
         document.addEventListener('mousemove', mouseMoveHandler);
@@ -1312,6 +1859,11 @@ function appendButtonDiv() {
             buttonDiv.style.border = '3px solid rgba(0, 0, 0, 0)';
             document.removeEventListener('mousemove', mouseMoveHandler);
             document.removeEventListener('mouseup', mouseUpHandler);
+            // 拖动过程中只更新内存中的坐标，松手时才落盘
+            if (moved) {
+                moved = false;
+                GM_setValue('config', currentConfig);
+            }
         }
 
         function mouseMoveHandler(e) {
@@ -1334,7 +1886,7 @@ function appendButtonDiv() {
             buttonDiv.style.bottom = `${newY}px`;
             currentConfig.global.buttonXCoord = newX;
             currentConfig.global.buttonYCoord = newY;
-            GM_setValue('config', currentConfig);
+            moved = true;
         }
     });
     document.body.appendChild(buttonDiv);
@@ -1355,15 +1907,24 @@ function appendButtonDiv() {
 }
 
 function appendPlayButton() {
+    if (WEBLAB_URL_ONLY_MODE && !isWebLabAllowedPageUrl(location.href)) {
+        return;
+    }
     if (!currentConfig.players) {
         return;
     }
-    currentConfig.players.forEach(player => {
+    const availablePlayers = WEBLAB_URL_ONLY_MODE ?
+        currentConfig.players.filter(player => player.name === 'MPVNET') :
+        currentConfig.players;
+    availablePlayers.forEach(player => {
         if (player.enable !== true) {
             return;
         }
         const playButton = document.createElement('button');
-        if (player.icon) {
+        if (WEBLAB_BUTTON_LABEL) {
+            playButton.style.backgroundColor = COLOR.PRIMARY;
+            playButton.textContent = WEBLAB_BUTTON_LABEL;
+        } else if (player.icon) {
             const image = new Image();
             image.src = player.icon;
             image.onload = () => playButton.style.backgroundImage = `url(${image.src})`;
@@ -1377,6 +1938,11 @@ function appendPlayButton() {
         }
         playButton.style.width = `${player.iconSize * currentConfig.global.buttonScale}px`;
         playButton.style.height = `${player.iconSize * currentConfig.global.buttonScale}px`;
+        if (WEBLAB_BUTTON_TITLE) {
+            playButton.title = WEBLAB_BUTTON_TITLE;
+        } else if (currentParser?.supportsQualitySelection()) {
+            playButton.title = translation.rightClickChooseQuality;
+        }
 
         // 自动隐藏
         if (currentConfig.global.buttonVisibilityDuration == 0) {
@@ -1387,16 +1953,33 @@ function appendPlayButton() {
             }, currentConfig.global.buttonVisibilityDuration);
         }
 
-        playButton.addEventListener('click', async function () {
-            playButton.disabled = true;
-            if (currentParser) {
-                currentParser.play(player);
-            } else {
-                showToast(translation.noMatchingParserFound);
+        const play = async selectQuality => {
+            if (playButton.disabled) {
+                return;
             }
-            setTimeout(() => {
+            playButton.disabled = true;
+            try {
+                if (currentParser) {
+                    await currentParser.play(player, {
+                        selectQuality: selectQuality
+                    });
+                } else {
+                    showToast(translation.noMatchingParserFound);
+                }
+            } finally {
                 playButton.disabled = false;
-            }, REFRESH_INTERVAL * 3);
+            }
+        };
+
+        playButton.addEventListener('click', async function () {
+            await play(false);
+        });
+        playButton.addEventListener('contextmenu', async function (event) {
+            if (!currentParser?.supportsQualitySelection()) {
+                return;
+            }
+            event.preventDefault();
+            await play(true);
         });
 
         buttonDiv.appendChild(playButton);
@@ -1451,11 +2034,11 @@ async function appendSettingIframe() {
         <title>External Player</title>
         <style>
             :root {
-                --primary-color: ${COLOR.PRIMARY};
-                --text-color: ${COLOR.TEXT};
-                --text-active-color: ${COLOR.TEXT_ACTIVE};
-                --warning-color: ${COLOR.WARNING};
-                --border-color: ${COLOR.BORDER};
+                --primary-color: rgba(245, 166, 35, 1);
+                --text-color: rgba(90, 90, 90, 1);
+                --text-active-color: rgba(255, 255, 255, 1);
+                --warning-color: rgba(233, 78, 119, 1);
+                --border-color: rgba(243, 229, 213, 1);
             }
 
             body {
@@ -1995,9 +2578,9 @@ async function appendSettingIframe() {
                         </div>
                         <label data-translate="preferredCodec">首选编码</label>
                         <div class="radio-button-group" name="preferredCodec">
-                            <div class="radio-button active" value="12">HEVC</div>
+                            <div class="radio-button" value="12">HEVC</div>
                             <div class="radio-button" value="13">AV1</div>
-                            <div class="radio-button" value="7">AVC</div>
+                            <div class="radio-button active" value="7">AVC</div>
                         </div>
                     </div>
                     <div class="input-group parser" id="bilibiliLive">
@@ -2007,16 +2590,18 @@ async function appendSettingIframe() {
                         <textarea name="regex" style="display: none;"></textarea>
                         <label data-translate="preferredQuality">首选画质</label>
                         <div class="radio-button-group" name="preferredQuality">
-                            <div class="radio-button active" value="4" data-translate="original">原画</div>
-                            <div class="radio-button active" value="3" data-translate="hd">高清</div>
-                            <div class="radio-button active" value="2" data-translate="smooth">流畅</div>
+                            <div class="radio-button active" value="10000" data-translate="original">原画</div>
+                            <div class="radio-button" value="400" data-translate="blueRay">蓝光</div>
+                            <div class="radio-button" value="250" data-translate="ultraHigh">超清</div>
+                            <div class="radio-button" value="150" data-translate="hd">高清</div>
+                            <div class="radio-button" value="80" data-translate="smooth">流畅</div>
                         </div>
                         <label data-translate="preferredLine">首选线路</label>
                         <div class="radio-button-group" name="preferredLine">
                             <div class="radio-button active" value="0" data-translate="mainLine">主线</div>
-                            <div class="radio-button active" value="1" data-translate="backupLine1">备线1</div>
-                            <div class="radio-button active" value="2" data-translate="backupLine2">备线2</div>
-                            <div class="radio-button active" value="3" data-translate="backupLine3">备线3</div>
+                            <div class="radio-button" value="1" data-translate="backupLine1">备线1</div>
+                            <div class="radio-button" value="2" data-translate="backupLine2">备线2</div>
+                            <div class="radio-button" value="3" data-translate="backupLine3">备线3</div>
                         </div>
                     </div>
                 </div>
@@ -2070,6 +2655,8 @@ async function appendSettingIframe() {
                 preferredCodec: 'Preferred Codec',
                 preferredLine: 'Preferred Line',
                 original: 'Original',
+                blueRay: 'Blu-ray',
+                ultraHigh: 'Ultra HD',
                 hd: 'HD',
                 smooth: 'Smooth',
                 mainLine: 'Main',
@@ -2107,6 +2694,8 @@ async function appendSettingIframe() {
                 preferredCodec: '首选编码',
                 preferredLine: '首选线路',
                 original: '原画',
+                blueRay: '蓝光',
+                ultraHigh: '超清',
                 hd: '高清',
                 smooth: '流畅',
                 mainLine: '主线',
@@ -2509,8 +3098,8 @@ function startFlashing(element) {
     setTimeout(() => {
         clearInterval(interval);
         element.style.visibility = visibility;
-        element.transition = transition;
-        element.boxShadow = boxShadow;
+        element.style.transition = transition;
+        element.style.boxShadow = boxShadow;
     }, 5000);
 }
 
@@ -2542,6 +3131,11 @@ function initTop() {
         appendAll();
         showButtonDiv();
     }
+
+    if (topListenerRegistered) {
+        return;
+    }
+    topListenerRegistered = true;
 
     // 监听子页面事件
     window.addEventListener('message', function (event) {
@@ -2605,6 +3199,11 @@ function initIframe() {
             isReloading = false;
         }, REFRESH_INTERVAL);
 
+        if (iframeListenerRegistered) {
+            return;
+        }
+        iframeListenerRegistered = true;
+
         // 监听父页面事件
         window.addEventListener("message", async function (event) {
             const data = event.data;
@@ -2636,9 +3235,23 @@ function initIframe() {
 }
 
 async function init(url) {
+    if (WEBLAB_URL_ONLY_MODE &&
+        (self !== top || !isWebLabAllowedPageUrl(url))) {
+        if (self === top && buttonDiv) {
+            buttonDiv.style.display = 'none';
+        }
+        currentParser = undefined;
+        currentUrl = url;
+        return;
+    }
     currentConfig = loadConfig();
     translation = translations[currentConfig.global.language];
-    currentParser = matchParser(currentConfig.global.parser, url) || matchParser(defaultConfig.global.parser, url);
+    currentParser = WEBLAB_URL_ONLY_MODE ?
+        new PARSER.YTDLP() :
+        (isBilibiliLiveUrl(url) ?
+            new PARSER.BILIBILI_LIVE() :
+            matchParser(currentConfig.global.parser, url) ||
+                matchParser(defaultConfig.global.parser, url));
     if (self === top) {
         initTop();
     } else {
@@ -2650,7 +3263,7 @@ async function init(url) {
 setInterval(() => {
     const url = location.href;
     if (currentUrl !== url) {
-        console.log(`current url update: ${currentUrl ? currentUrl + ' => ' : ''}${url}`);
+        console.log('current url updated');
         if (currentUrl && currentUrl.indexOf('?') > -1 &&
             url.replace(/\/\?/, '?').startsWith(currentUrl.replace(/\/\?/, '?'))) {
             currentUrl = url;

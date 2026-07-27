@@ -1,0 +1,86 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -1723,11 +1723,15 @@ function osc_init()
+     ne.eventresponder['mouse_move'] = --keyframe seeking when mouse is dragged
+         function (element)
+ 			if live_edge_only then return end
+ 			if not element.state.mbtnleft then return end -- allow drag for mbtnleft only!
++            local seekto = get_slider_value(element)
++            if bilibili_timeshift then
++                element.state.pendingseek = seekto
++                return
++            end
+             -- mouse move events may pile up during seeking and may still get
+             -- sent when the user is done seeking, so we need to throw away
+             -- identical seeks
+-            local seekto = get_slider_value(element)
+             if (element.state.lastseek == nil) or
+                 (not (element.state.lastseek == seekto)) then
+                     local flags = 'absolute-percent'
+@@ -1742,11 +1746,23 @@ function osc_init()
+     ne.eventresponder['mbtn_left_down'] = --exact seeks on single clicks
+         function (element)
+ 			if live_edge_only then return end
+-			mp.commandv('seek', get_slider_value(element), 'absolute-percent', 'exact')
+ 			element.state.mbtnleft = true
++			if bilibili_timeshift then
++				element.state.pendingseek = get_slider_value(element)
++				return
++			end
++			mp.commandv('seek', get_slider_value(element), 'absolute-percent', 'exact')
+ 		end
+ 	ne.eventresponder['mbtn_left_up'] =
+-		function (element) element.state.mbtnleft = false end
++		function (element)
++			if bilibili_timeshift and element.state.mbtnleft then
++				local seekto = element.state.pendingseek or get_slider_value(element)
++				mp.commandv('seek', seekto, 'absolute-percent')
++				element.state.lastseek = seekto
++				element.state.pendingseek = nil
++			end
++			element.state.mbtnleft = false
++		end
+     ne.eventresponder['mbtn_right_down'] = --seeks to chapter start
+         function (element)
+ 			if live_edge_only then return end
+@@ -1767,7 +1783,11 @@ function osc_init()
+ 			end
+ 		end
+     ne.eventresponder['reset'] =
+-        function (element) element.state.lastseek = nil end
++        function (element)
++            element.state.lastseek = nil
++            element.state.pendingseek = nil
++            element.state.mbtnleft = false
++        end
+ 
+     --volumebar
+     ne = new_element('volumebar', 'slider')
+@@ -2202,7 +2222,7 @@ function process_event(source, what)
+             if n == 0 then
+                 --click on background (does not work)
+             elseif element_has_action(elements[n], action) and
+-                mouse_hit(elements[n]) then
++                (mouse_hit(elements[n]) or elements[n].state.mbtnleft) then
+ 
+                 elements[n].eventresponder[action](elements[n])
+             end
+@@ -2223,10 +2243,10 @@ function process_event(source, what)
+         state.mouse_in_window = true
+ 
+         local mouseX, mouseY = get_virt_mouse_pos()
+-        if (user_opts.minmousemove == 0) or
+-            (not ((state.last_mouseX == nil) or (state.last_mouseY == nil)) and
+-                ((math.abs(mouseX - state.last_mouseX) >= user_opts.minmousemove)
+-                    or (math.abs(mouseY - state.last_mouseY) >= user_opts.minmousemove)
+-                )
+-            ) then
++        local first_mouse_move = state.last_mouseX == nil or state.last_mouseY == nil
++        if first_mouse_move
++            or user_opts.minmousemove == 0
++            or (mouseX ~= nil and mouseY ~= nil
++                and (math.abs(mouseX - state.last_mouseX) >= user_opts.minmousemove
++                    or math.abs(mouseY - state.last_mouseY) >= user_opts.minmousemove)) then
+             show_osc()
+         end
+         state.last_mouseX, state.last_mouseY = mouseX, mouseY
