@@ -1,0 +1,11 @@
+--- a/portable_config/input.conf
++++ b/portable_config/input.conf
+@@ -161,7 +161,7 @@
+ _          ignore                        #menu: -
+ _          ignore                        #menu: 其它 > Profile
+ _          cycle border                  #menu: 其它 > 切换 边框模式
+-_          script-binding osc/visibility #menu: 其它 > 切换 OSC可见性
++_          script-binding modernz/visibility #menu: 其它 > 切换 OSC可见性
+ `          script-binding console/enable #menu: 其它 > 打开 控制台
+ _          script-message-to mpvnet show-conf-editor #menu: 工具 > mpv 选项设置
+ _          script-message-to mpvnet show-input-editor #menu: 工具 > 自定义快捷键

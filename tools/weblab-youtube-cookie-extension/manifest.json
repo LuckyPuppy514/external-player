@@ -1,0 +1,22 @@
+{
+  "name": "MPV WebLab · Cookie Sync",
+  "description": "Locally refreshes YouTube and Bilibili cookie files for MPV WebLab.",
+  "version": "0.2.0",
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA32CLctgQbTVnWF0n17/XjZ1BqJDx1PL2OH/8q0O9tjiOXJ6Q2/Ih+3rf+rK/2pfY6ACLS8X+tv2ijJ6nu8OazkmhMzshVaLEg8H9iZKBu5KZccdiAtEg7FGcnkAxjKDgOdyFck671KCYhlrBJMrUNt2JLO20Km4G9iQadxaEmB6icwbfTKugdjAmaMU7jSgbx7frbZ8rMUMrXhSsez4JB1ywwSJQaUc7SiJSgwnFKN4Whm6wRTD4J0wef5WD7KBJCRjKrnlounwpC0JQJiNCpAhO5vxepXx0bs8ookgxOfZj+Zm2qaOl90pMDG3m8YZa2IfDbSzKVn431NzSxvJdhwIDAQAB",
+  "permissions": [
+    "cookies",
+    "alarms",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "*://youtube.com/*",
+    "*://*.youtube.com/*",
+    "*://bilibili.com/*",
+    "*://*.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "background.mjs",
+    "type": "module"
+  }
+}

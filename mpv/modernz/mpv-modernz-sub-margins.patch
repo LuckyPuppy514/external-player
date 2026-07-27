@@ -1,0 +1,10 @@
+--- a/portable_config/mpv.conf
++++ b/portable_config/mpv.conf
+@@ -52,6 +52,7 @@
+ resume-playback = yes
+ sub-visibility = yes
+ watch-later-options = start,speed,volume,mute,aid,sid,secondary-sid,sub-files,sub-visibility,secondary-sub-visibility,sub-delay,audio-delay,sub-pos,sub-scale
++watch-later-options-remove=sub-pos
+ demuxer-max-bytes = '400MiB'
+ demuxer-readahead-secs = 400
+ demuxer-max-back-bytes = 400Mib

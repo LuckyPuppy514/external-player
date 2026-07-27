@@ -1,0 +1,53 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -1721,14 +1721,19 @@ function osc_init()
+         end
+         local ranges = cache_state['seekable-ranges']
+-        if #ranges == 0 then
++        if type(ranges) ~= 'table' or next(ranges) == nil then
+             return nil
+         end
+         local nranges = {}
+         for _, range in pairs(ranges) do
+-            nranges[#nranges + 1] = {
+-                ['start'] = 100 * range['start'] / duration,
+-                ['end'] = 100 * range['end'] / duration,
+-            }
++            local range_start = type(range) == 'table' and tonumber(range['start']) or nil
++            local range_end = type(range) == 'table' and tonumber(range['end']) or nil
++            if range_start and range_end then
++                nranges[#nranges + 1] = {
++                    ['start'] = 100 * range_start / duration,
++                    ['end'] = 100 * range_end / duration,
++                }
++            end
+         end
++        if #nranges == 0 then return nil end
+         return nranges
+     end
+@@ -1972,5 +1977,14 @@ function pause_state(name, enabled)
+ 
+ function cache_state(name, st)
++    local ranges_available = type(st) == 'table'
++        and type(st['seekable-ranges']) == 'table'
++        and next(st['seekable-ranges']) ~= nil
++    local availability_changed = state.cache_ranges_available ~= ranges_available
++    state.cache_ranges_available = ranges_available
+     state.cache_state = st
+-    request_tick()
++    if availability_changed then
++        request_init()
++    else
++        request_tick()
++    end
+ end
+@@ -2418,4 +2432,9 @@ update_duration_watch()
+ 
+ mp.register_event('shutdown', shutdown)
+ mp.register_event('start-file', request_init)
++mp.register_event('file-loaded', function()
++    request_init()
++    mp.add_timeout(0.5, request_init)
++    mp.add_timeout(1.5, request_init)
++end)
+ mp.observe_property('track-list', nil, request_init)

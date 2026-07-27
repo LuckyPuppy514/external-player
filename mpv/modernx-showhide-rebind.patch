@@ -1,0 +1,62 @@
+--- a/portable_config/scripts/modernx.lua
++++ b/portable_config/scripts/modernx.lua
+@@ -2383,9 +2383,7 @@ function do_enable_keybindings()
+ function do_enable_keybindings()
+     if state.enabled then
+-        if not state.showhide_enabled then
+-            mp.enable_key_bindings('showhide', 'allow-vo-dragging+allow-hide-cursor')
+-            mp.enable_key_bindings('showhide_wc', 'allow-vo-dragging+allow-hide-cursor')
+-        end
++        mp.enable_key_bindings('showhide', 'allow-vo-dragging+allow-hide-cursor')
++        mp.enable_key_bindings('showhide_wc', 'allow-vo-dragging+allow-hide-cursor')
+         state.showhide_enabled = true
+     end
+ end
+@@ -2432,8 +2430,22 @@ update_duration_watch()
+ mp.register_event('shutdown', shutdown)
+ mp.register_event('start-file', request_init)
++local function restore_osc_after_playback_ready()
++    if not state.enabled or state.idle then return end
++    -- A newly created VO can invalidate the old mouse area/binding state.
++    -- Make the next mouse movement unconditionally reveal the OSC.
++    state.mouse_in_window = false
++    state.last_mouseX, state.last_mouseY = nil, nil
++    do_enable_keybindings()
++    request_init()
++    show_osc()
++end
++local function schedule_osc_restore()
++    restore_osc_after_playback_ready()
++    mp.add_timeout(0.1, restore_osc_after_playback_ready)
++    mp.add_timeout(0.5, restore_osc_after_playback_ready)
++    mp.add_timeout(1.5, restore_osc_after_playback_ready)
++end
+ mp.register_event('file-loaded', function()
+-    request_init()
+-    mp.add_timeout(0.5, request_init)
+-    mp.add_timeout(1.5, request_init)
++    schedule_osc_restore()
+ end)
+ mp.observe_property('track-list', nil, request_init)
+@@ -2487,11 +2499,19 @@ mp.observe_property('window-maximized', 'bool',
+ mp.observe_property('idle-active', 'bool',
+     function(name, val)
+         state.idle = val
+-        request_tick()
++        if val then
++            request_tick()
++        else
++            schedule_osc_restore()
++        end
+     end
+ )
+ mp.observe_property('pause', 'bool', pause_state)
+ mp.observe_property('demuxer-cache-state', 'native', cache_state)
+ mp.observe_property('vo-configured', 'bool', function(name, val)
+-    request_tick()
++    if val then
++        schedule_osc_restore()
++    else
++        request_tick()
++    end
+ end)
